@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Casa Smart IoT - Painel de Controle</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f0f23; color: #eee; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #1a1a3e, #16213e); padding: 20px; text-align: center; border-bottom: 2px solid #00d4ff; }
+        .header h1 { color: #00d4ff; font-size: 28px; }
+        .header p { color: #888; margin-top: 5px; }
+        .container { max-width: 900px; margin: 20px auto; padding: 0 20px; }
+        .status-bar { background: #16213e; padding: 12px 20px; border-radius: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+        .dot-green { background: #00ff88; }
+        .dot-red { background: #ff4444; }
+        .card { background: #16213e; border-radius: 12px; padding: 20px; margin-bottom: 16px; border: 1px solid #1e3a5f; }
+        .card h3 { color: #00d4ff; margin-bottom: 15px; font-size: 18px; }
+        .sensor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+        .sensor-item { background: #0f3460; padding: 15px; border-radius: 10px; text-align: center; }
+        .sensor-value { font-size: 28px; font-weight: bold; color: #00ff88; margin: 5px 0; }
+        .sensor-label { font-size: 12px; color: #aaa; text-transform: uppercase; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; margin: 4px; transition: all 0.2s; }
+        .btn:hover { transform: scale(1.05); }
+        .btn-on { background: #00ff88; color: #000; }
+        .btn-off { background: #ff4444; color: #fff; }
+        .btn-action { background: #00d4ff; color: #000; }
+        .btn-connect { background: #7c3aed; color: #fff; padding: 12px 24px; }
+        .atuador-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #1e3a5f; }
+        .atuador-row:last-child { border-bottom: none; }
+        .atuador-name { font-size: 16px; }
+        .atuador-status { font-size: 14px; padding: 4px 10px; border-radius: 20px; }
+        .st-on { background: #00ff8833; color: #00ff88; }
+        .st-off { background: #ff444433; color: #ff4444; }
+        .alerta-box { background: #ff4444; padding: 12px; border-radius: 8px; text-align: center; font-weight: bold; animation: piscar 1s infinite; margin-bottom: 16px; }
+        @keyframes piscar { 50% { opacity: 0.6; } }
+        .connect-section { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        select { padding: 10px; border-radius: 8px; border: 1px solid #333; background: #0f3460; color: #eee; font-size: 14px; }
+        .slider-container { margin: 10px 0; }
+        input[type="range"] { width: 200px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>&#127968; Casa Smart IoT</h1>
+        <p>Sistema de Automacao Residencial - ESP32 + MQTT + Node-RED</p>
+    </div>
+
+    <div class="container">
+        <!-- Conexao -->
+        <div class="card">
+            <h3>&#128268; Conexao Serial</h3>
+            <div class="connect-section">
+                <select id="porta">
+                    <option value="rfc2217://localhost:4000">WOKWI - Simulador Wokwi (TCP 4000)</option>
+                </select>
+                <button class="btn btn-connect" onclick="conectar()">Conectar</button>
+                <span id="conn-status"><span class="status-dot dot-red"></span>Desconectado</span>
+            </div>
+        </div>
+
+        <!-- Alerta -->
+        <div id="alerta-container"></div>
+
+        <!-- Sensores -->
+        <div class="card">
+            <h3>&#128225; Sensores (Tempo Real)</h3>
+            <div class="sensor-grid">
+                <div class="sensor-item">
+                    <div class="sensor-label">Temperatura</div>
+                    <div class="sensor-value" id="val-temp">--</div>
+                    <div class="sensor-label">&deg;C</div>
+                </div>
+                <div class="sensor-item">
+                    <div class="sensor-label">Umidade</div>
+                    <div class="sensor-value" id="val-umid">--</div>
+                    <div class="sensor-label">%</div>
+                </div>
+                <div class="sensor-item">
+                    <div class="sensor-label">Luminosidade</div>
+                    <div class="sensor-value" id="val-luz">--</div>
+                    <div class="sensor-label">%</div>
+                </div>
+                <div class="sensor-item">
+                    <div class="sensor-label">Gas</div>
+                    <div class="sensor-value" id="val-gas">--</div>
+                    <div class="sensor-label">%</div>
+                </div>
+                <div class="sensor-item">
+                    <div class="sensor-label">Presenca</div>
+                    <div class="sensor-value" id="val-pir">--</div>
+                    <div class="sensor-label">PIR</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Atuadores -->
+        <div class="card">
+            <h3>&#128161; Atuadores</h3>
+
+            <div class="atuador-row">
+                <div>
+                    <span class="atuador-name">Luz da Sala</span>
+                    <span class="atuador-status" id="st-sala">OFF</span>
+                </div>
+                <div>
+                    <button class="btn btn-on" onclick="cmd('SALA_ON')">Ligar</button>
+                    <button class="btn btn-off" onclick="cmd('SALA_OFF')">Desligar</button>
+                </div>
+            </div>
+
+            <div class="atuador-row">
+                <div>
+                    <span class="atuador-name">Luz do Quarto</span>
+                    <span class="atuador-status" id="st-quarto">OFF</span>
+                </div>
+                <div>
+                    <button class="btn btn-on" onclick="cmd('QUARTO_ON')">Ligar</button>
+                    <button class="btn btn-off" onclick="cmd('QUARTO_OFF')">Desligar</button>
+                </div>
+            </div>
+
+            <div class="atuador-row">
+                <div>
+                    <span class="atuador-name">Portao (Servo)</span>
+                    <span class="atuador-status" id="st-servo">0&deg;</span>
+                </div>
+                <div>
+                    <button class="btn btn-on" onclick="cmd('SERVO_0')">Fechar</button>
+                    <button class="btn btn-action" onclick="cmd('SERVO_90')">Meio</button>
+                    <button class="btn btn-off" onclick="cmd('SERVO_180')">Abrir</button>
+                </div>
+            </div>
+
+            <div class="atuador-row">
+                <div>
+                    <span class="atuador-name">Alarme (Buzzer)</span>
+                    <span class="atuador-status" id="st-buzzer">OFF</span>
+                </div>
+                <div>
+                    <button class="btn btn-on" onclick="cmd('BUZZER_ON')">Ligar</button>
+                    <button class="btn btn-off" onclick="cmd('BUZZER_OFF')">Desligar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let updateInterval = null;
+
+        async function conectar() {
+            const porta = document.getElementById('porta').value;
+            try {
+                const res = await fetch('/connect', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({porta})
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    document.getElementById('conn-status').innerHTML = '<span class="status-dot dot-green"></span>Conectado';
+                    // Inicia atualizacao automatica
+                    if (updateInterval) clearInterval(updateInterval);
+                    updateInterval = setInterval(atualizarDados, 2000);
+                    atualizarDados();
+                } else {
+                    document.getElementById('conn-status').innerHTML = '<span class="status-dot dot-red"></span>' + data.status;
+                }
+            } catch(e) {
+                document.getElementById('conn-status').innerHTML = '<span class="status-dot dot-red"></span>Erro de conexao';
+            }
+        }
+
+        async function atualizarDados() {
+            try {
+                const res = await fetch('/status');
+                const data = await res.json();
+                if (data.connected && data.data) {
+                    const d = data.data;
+                    document.getElementById('val-temp').textContent = (d.temperatura || 0).toFixed(1);
+                    document.getElementById('val-umid').textContent = (d.umidade || 0).toFixed(0);
+                    document.getElementById('val-luz').textContent = d.luminosidade || 0;
+                    document.getElementById('val-gas').textContent = d.gas || 0;
+                    document.getElementById('val-pir').textContent = d.presenca ? 'SIM' : 'NAO';
+
+                    // Status atuadores
+                    setStatus('st-sala', d.led_sala);
+                    setStatus('st-quarto', d.led_quarto);
+                    setStatus('st-buzzer', d.buzzer);
+                    document.getElementById('st-servo').textContent = (d.servo || 0) + '\u00B0';
+                    document.getElementById('st-servo').className = 'atuador-status ' + (d.servo > 0 ? 'st-on' : 'st-off');
+
+                    // Alerta
+                    const alertaDiv = document.getElementById('alerta-container');
+                    if (d.alerta && d.alerta !== 'Nenhum') {
+                        alertaDiv.innerHTML = '<div class="alerta-box">\u26A0\uFE0F ' + d.alerta + '</div>';
+                    } else {
+                        alertaDiv.innerHTML = '';
+                    }
+                }
+            } catch(e) {}
+        }
+
+        function setStatus(id, val) {
+            const el = document.getElementById(id);
+            el.textContent = val ? 'ON' : 'OFF';
+            el.className = 'atuador-status ' + (val ? 'st-on' : 'st-off');
+        }
+
+        async function cmd(comando) {
+            try {
+                const res = await fetch('/cmd', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({cmd: comando})
+                });
+                const data = await res.json();
+                if (data.ok && data.data) {
+                    // Atualiza interface imediatamente
+                    const d = data.data;
+                    setStatus('st-sala', d.led_sala);
+                    setStatus('st-quarto', d.led_quarto);
+                    setStatus('st-buzzer', d.buzzer);
+                    document.getElementById('st-servo').textContent = (d.servo || 0) + '\u00B0';
+                }
+            } catch(e) {}
+        }
+    </script>
+</body>
+</html>
